@@ -11,3 +11,7 @@
 - Busiest day (avg trips): Thursday, 122,770
 - Quietest day (avg trips): Monday, 90,896
 - Day-of-week query time: 13.9 seconds
+## February 2025
+- Raw 3,577,543 | clean 3,572,348 | rejected 5,195
+- fact_trips after both months: 7,045,501 rows
+- Backfill test: reloaded January after February, counts unchanged

@@ -1,10 +1,24 @@
 import os
+import re
+import sys
+from datetime import date
+
 import duckdb
 
-RAW = "data/raw/yellow_tripdata_2025-01.parquet"
-CLEAN = "data/processed/yellow_2025-01_clean.parquet"
-REJECTED = "data/rejected/yellow_2025-01_rejected.parquet"
+if len(sys.argv) != 2 or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", sys.argv[1]):
+    sys.exit("Usage: python src/validation/clean.py YYYY-MM")
 
+month = sys.argv[1]
+year, mm = int(month[:4]), int(month[5:])
+start = date(year, mm, 1)
+end = date(year + mm // 12, mm % 12 + 1, 1)
+
+RAW = f"data/raw/yellow_tripdata_{month}.parquet"
+CLEAN = f"data/processed/yellow_{month}_clean.parquet"
+REJECTED = f"data/rejected/yellow_{month}_rejected.parquet"
+
+if not os.path.exists(RAW):
+    sys.exit(f"Missing file: {RAW}")
 os.makedirs("data/processed", exist_ok=True)
 os.makedirs("data/rejected", exist_ok=True)
 
@@ -13,8 +27,8 @@ con.execute(f"""
     CREATE VIEW checked AS
     SELECT *,
         CASE
-            WHEN tpep_pickup_datetime < DATE '2025-01-01'
-              OR tpep_pickup_datetime >= DATE '2025-02-01' THEN 'outside_month'
+            WHEN tpep_pickup_datetime < DATE '{start}'
+              OR tpep_pickup_datetime >= DATE '{end}' THEN 'outside_month'
             WHEN tpep_dropoff_datetime <= tpep_pickup_datetime THEN 'invalid_times'
         END AS reject_reason,
         fare_amount < 0 AS is_negative_fare,
@@ -29,6 +43,6 @@ con.execute(f"""COPY (SELECT * EXCLUDE (reject_reason) FROM checked
 con.execute(f"""COPY (SELECT * FROM checked
     WHERE reject_reason IS NOT NULL) TO '{REJECTED}' (FORMAT parquet)""")
 
-for name, source in [("Raw", f"'{RAW}'"), ("Clean", f"'{CLEAN}'"), ("Rejected", f"'{REJECTED}'")]:
-    rows = con.execute(f"SELECT count(*) FROM {source}").fetchone()[0]
+for name, source in [("Raw", RAW), ("Clean", CLEAN), ("Rejected", REJECTED)]:
+    rows = con.execute(f"SELECT count(*) FROM '{source}'").fetchone()[0]
     print(f"{name}: {rows:,}")
